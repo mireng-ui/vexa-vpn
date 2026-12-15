@@ -1,0 +1,62 @@
+name: Build libbox.aar
+
+on:
+  workflow_dispatch:
+    inputs:
+      singbox_ref:
+        description: "Тег или ветка SagerNet/sing-box (например, v1.12.0 или v1.11.4)"
+        required: true
+        default: "v1.11.4"
+
+jobs:
+  build-libbox:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout sing-box
+        uses: actions/checkout@v4
+        with:
+          repository: SagerNet/sing-box
+          ref: ${{ inputs.singbox_ref }}
+          path: sing-box
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.23"
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Android SDK & NDK
+        uses: android-actions/setup-android@v3
+        with:
+          ndk: "27.1.12297006"
+
+      - name: Configure environment for gomobile / libbox
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME" >> $GITHUB_ENV
+          echo "ANDROID_NDK_HOME=$ANDROID_NDK_HOME" >> $GITHUB_ENV
+          echo "$HOME/go/bin" >> $GITHUB_PATH
+
+      - name: Build libbox.aar
+        working-directory: sing-box
+        run: |
+          make lib_install
+          make lib_android
+
+      - name: Prepare artifact
+        run: |
+          AAR_PATH=$(find sing-box -name "libbox.aar" | head -n 1)
+          echo "Found AAR: $AAR_PATH"
+          test -n "$AAR_PATH"
+          mkdir -p artifact-out
+          cp "$AAR_PATH" artifact-out/libbox.aar
+
+      - name: Upload libbox.aar
+        uses: actions/upload-artifact@v4
+        with:
+          name: libbox-aar
+          path: artifact-out/libbox.aar
