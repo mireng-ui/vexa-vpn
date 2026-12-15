@@ -30,31 +30,30 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android NDK 27.1.12297006
+      - name: Configure SDK & NDK from runner environment
         run: |
-          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name "sdkmanager" | head -n 1)
-          echo "Using sdkmanager: $SDKMANAGER"
-          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses >/dev/null || true
-          for attempt in 1 2 3; do
-            echo "Installing NDK (attempt $attempt)..."
-            if yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" "ndk;27.1.12297006"; then
-              break
-            fi
-            if [ "$attempt" -eq 3 ]; then
-              exit 1
-            fi
-            sleep 5
-          done
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          NDK_DIR=""
+          if [ -n "$ANDROID_NDK_LATEST_HOME" ] && [ -d "$ANDROID_NDK_LATEST_HOME" ]; then
+            NDK_DIR="$ANDROID_NDK_LATEST_HOME"
+          elif [ -n "$ANDROID_NDK_HOME" ] && [ -d "$ANDROID_NDK_HOME" ]; then
+            NDK_DIR="$ANDROID_NDK_HOME"
+          elif [ -d "$SDK_DIR/ndk" ]; then
+            NDK_DIR=$(find "$SDK_DIR/ndk" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)
+          fi
 
-      - name: Configure environment for gomobile / libbox
-        run: |
-          NDK_DIR="$ANDROID_HOME/ndk/27.1.12297006"
-          echo "ANDROID_HOME=$ANDROID_HOME" >> $GITHUB_ENV
+          if [ -z "$NDK_DIR" ] || [ ! -d "$NDK_DIR" ]; then
+            echo "No preinstalled Android NDK found in $SDK_DIR/ndk"
+            exit 1
+          fi
+
+          echo "ANDROID_HOME=$SDK_DIR" >> $GITHUB_ENV
+          echo "ANDROID_SDK_ROOT=$SDK_DIR" >> $GITHUB_ENV
           echo "ANDROID_NDK_HOME=$NDK_DIR" >> $GITHUB_ENV
+          echo "ANDROID_NDK_ROOT=$NDK_DIR" >> $GITHUB_ENV
           echo "$HOME/go/bin" >> $GITHUB_PATH
+          echo "Using ANDROID_HOME=$SDK_DIR"
+          echo "Using ANDROID_NDK_HOME=$NDK_DIR"
 
       - name: Build libbox.aar
         working-directory: sing-box
@@ -75,4 +74,3 @@ jobs:
         with:
           name: libbox-aar
           path: artifact-out/libbox.aar
-
